@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>BENDER EXPERT ELITE 7.0 | DR. PEREYRA</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <style>
+        :root { --neo: #00FF41; --bg: #000; --glow: 0 0 10px #00FF41; --font: 'Courier New', monospace; }
+        body { background: var(--bg); color: #fff; font-family: var(--font); margin: 0; overflow: hidden; }
+        #app-container { width: 98vw; height: 96vh; border: 2px solid var(--neo); margin: 2vh auto; display: flex; flex-direction: column; box-shadow: var(--glow); }
+        
+        header { padding: 10px 25px; border-bottom: 1px solid #222; display: flex; justify-content: space-between; align-items: center; background: #050505; }
+        .id-bar { padding: 10px 25px; background: #0a0a0a; border-bottom: 1px solid #1a1a1a; display: grid; grid-template-columns: 2fr 0.6fr 1fr 2fr; gap: 15px; }
+        label { color: var(--neo); font-size: 8px; text-transform: uppercase; margin-bottom: 4px; display: block; }
+        input, textarea, select { background: #000; color: #fff; border: 1px solid #333; padding: 6px; font-family: var(--font); font-size: 11px; outline: none; }
+
+        #main-layout { display: grid; grid-template-columns: 180px 1fr; flex-grow: 1; overflow: hidden; }
+        .sidebar { border-right: 1px solid #222; padding: 10px; display: flex; flex-direction: column; gap: 5px; background: #050505; }
+        .btn-fig { background: #000; color: #aaa; border: 1px solid #333; padding: 10px; text-align: left; cursor: pointer; font-size: 10px; }
+        .btn-active { color: var(--neo); border-color: var(--neo); box-shadow: inset 0 0 5px var(--neo); }
+
+        #workspace { padding: 20px; overflow-y: auto; }
+        .grid-eval { display: grid; grid-template-columns: 1.2fr 1fr; gap: 20px; }
+        
+        .upload-zone { border: 1px dashed #444; padding: 15px; text-align: center; background: #080808; margin-top: 10px; position: relative; min-height: 150px; }
+        .preview-img { max-width: 100%; max-height: 250px; margin-top: 10px; border: 1px solid var(--neo); }
+        .btn-delete { position: absolute; top: 5px; right: 5px; background: #ff0000; color: #fff; border: none; cursor: pointer; padding: 2px 8px; font-size: 10px; }
+
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th { color: var(--neo); background: #0a0a0a; font-size: 9px; padding: 8px; border: 1px solid #222; text-align: left; }
+        td { border: 1px solid #222; padding: 8px; font-size: 11px; }
+        .checkbox-custom { width: 18px; height: 18px; accent-color: var(--neo); cursor: pointer; }
+
+        .footer-actions { padding: 10px 25px; border-top: 1px solid #222; display: flex; justify-content: flex-end; gap: 10px; background: #050505; }
+        .btn-action { background: transparent; color: var(--neo); border: 1px solid var(--neo); padding: 10px 20px; cursor: pointer; font-weight: bold; font-size: 11px; }
+    </style>
+</head>
+<body>
+
+<div id="app-container">
+    <header>
+        <div style="color:var(--neo); font-size:16px; font-weight:bold; letter-spacing:1px;">BENDER GESTALT ELITE 7.0 | ANALIZADOR TÉCNICO</div>
+        <div style="font-size:9px; color:#666;">DR. RUBÉN M. PEREYRA - NEUROCIENCIAS CLÍNICAS</div>
+    </header>
+
+    <div class="id-bar">
+        <div class="campo-id"><label>Paciente</label><input type="text" id="p-name" placeholder="..."></div>
+        <div class="campo-id"><label>Edad</label><input type="number" id="p-age"></div>
+        <div class="campo-id"><label>DNI</label><input type="text" id="p-dni"></div>
+        <div class="campo-id"><label>Administrador</label><input type="text" value="DR. RUBÉN M. PEREYRA" readonly></div>
+    </div>
+
+    <div id="main-layout">
+        <div class="sidebar" id="sidebar-figs"></div>
+        <div id="workspace"></div>
+    </div>
+
+    <div class="footer-actions">
+        <button class="btn-action" onclick="ejecutarInterpretacionPsicopatologica()">✨ ANALIZAR PSICOPATOLOGÍA</button>
+        <button class="btn-action" style="background:#fff; color:#000;" onclick="generarInformePDFBender()">📥 INFORME PERICIAL PDF</button>
+    </div>
+</div>
+
+<script>
+    const figuras = ['A','1','2','3','4','5','6','7','8'];
+    const erroresKoppitz = {
+        'A': ["Distorsión de la forma", "Rotación", "Integración"],
+        '1': ["Puntos convertidos en círculos", "Rotación", "Perseveración"],
+        '2': ["Rotación", "Integración", "Perseveración"],
+        '3': ["Puntos convertidos en círculos", "Rotación", "Integración"],
+        '4': ["Rotación", "Integración"],
+        '5': ["Puntos convertidos en círculos", "Rotación", "Integración"],
+        '6': ["Distorsión (ángulos por curvas)", "Rotación", "Integración", "Perseveración"],
+        '7': ["Hexágonos deformados", "Rotación", "Integración"],
+        '8': ["Hexágono o rombo deformado", "Rotación"]
+    };
+
+    let testState = {};
+    figuras.forEach(f => { testState[f] = { checked: [], img: null, obs: '' }; });
+    let currentIdx = 0;
+
+    function init() { renderSidebar(); loadFig(0); }
+
+    function renderSidebar() {
+        const side = document.getElementById('sidebar-figs');
+        side.innerHTML = figuras.map((f, i) => `
+            <button class="btn-fig ${i === currentIdx ? 'btn-active' : ''}" onclick="loadFig(${i})">Figura ${f}</button>
+        `).join('');
+    }
+
+    function loadFig(idx) {
+        saveCurrent();
+        currentIdx = idx;
+        renderSidebar();
+        const f = figuras[idx];
+        const data = testState[f];
+
+        document.getElementById('workspace').innerHTML = `
+            <div class="grid-eval">
+                <div>
+                    <label>CODIFICACIÓN KOPPITZ - LÁMINA ${f}</label>
+                    <table>
+                        ${erroresKoppitz[f].map(err => `
+                            <tr>
+                                <td>${err}</td>
+                                <td style="width:30px;"><input type="checkbox" class="checkbox-custom" 
+                                ${data.checked.includes(err) ? 'checked' : ''} onchange="toggleCheck('${f}', '${err}')"></td>
+                            </tr>
+                        `).join('')}
+                    </table>
+                    <label style="margin-top:15px;">OBSERVACIONES CONDUCTUALES / CLÍNICAS</label>
+                    <textarea id="f-obs" style="height:120px; width:100%;">${data.obs}</textarea>
+                </div>
+
+                <div>
+                    <label>TARJETA ESTÍMULO (Bender_${f}.jpg)</label>
+                    <div style="background:#050505; padding:10px; text-align:center; border:1px solid #222;">
+                        <img src="Bender_${f}.jpg" style="max-width:100%; border:1px solid #333;" onerror="this.src='https://via.placeholder.com/200x120?text=Error:+Bender_${f}.jpg';">
+                    </div>
+
+                    <label style="margin-top:15px;">PRODUCCIÓN DEL PACIENTE (MATERIAL CARGADO)</label>
+                    <div class="upload-zone" id="drop-zone">
+                        ${data.img ? `
+                            <button class="btn-delete" onclick="deleteImg('${f}')">BORRAR ×</button>
+                            <img src="${data.img}" class="preview-img">
+                        ` : `
+                            <div style="padding-top:40px;">
+                                <p style="font-size:9px; color:#444;">CARGAR CAPTURA DE LÁMINA</p>
+                                <input type="file" accept="image/*" onchange="handleImg(this, '${f}')">
+                            </div>
+                        `}
+                    </div>
+                </div>
+            </div>
+        `;
+    }
+
+    function toggleCheck(f, err) {
+        const idx = testState[f].checked.indexOf(err);
+        if(idx > -1) testState[f].checked.splice(idx, 1);
+        else testState[f].checked.push(err);
+    }
+
+    function handleImg(input, f) {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            testState[f].img = e.target.result;
+            loadFig(currentIdx);
+        };
+        reader.readAsDataURL(input.files[0]);
+    }
+
+    function deleteImg(f) {
+        if(confirm("¿Desea eliminar este material?")) {
+            testState[f].img = null;
+            loadFig(currentIdx);
+        }
+    }
+
+    function saveCurrent() {
+        if(document.getElementById('f-obs')) {
+            testState[figuras[currentIdx]].obs = document.getElementById('f-obs').value;
+        }
+    }
+
+    function ejecutarInterpretacionPsicopatologica() {
+        saveCurrent();
+        let total = 0;
+        let r = 0, p = 0;
+        figuras.forEach(f => {
+            total += testState[f].checked.length;
+            if(testState[f].checked.some(e => e.includes("Rotación"))) r++;
+            if(testState[f].checked.some(e => e.includes("Perseveración"))) p++;
+        });
+
+        let diag = "SÍNTESIS PSICOPATOLÓGICA IA ELITE:\n\n";
+        diag += `Puntaje Bruto: ${total} errores.\n`;
+        if(total > 8) diag += "- Indicadores de disfunción neurológica significativa.\n";
+        if(r >= 3) diag += "- Rotaciones múltiples: Falla en la integración perceptivo-motriz / Organicidad.\n";
+        if(p >= 2) diag += "- Perseveración: Dificultad en el control de impulsos corticales.\n";
+        
+        alert(diag);
+        return diag;
+    }
+
+    function generarInformePDFBender() {
+        saveCurrent();
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF();
+        const analisis = ejecutarInterpretacionPsicopatologica();
+
+        doc.setFontSize(8); doc.setFont("helvetica", "bold");
+        doc.text("SISTEMA ELITE 7.0 - PROTOCOLO BENDER KOPPITZ", 105, 10, {align:'center'});
+        doc.text("Dr. y Mgter Rubén M. Pereyra | Doctor en Neurociencias", 105, 14, {align:'center'});
+        doc.line(20, 17, 190, 17);
+
+        doc.setFontSize(14); doc.setFont("courier", "bold");
+        doc.text("INFORME GESTÁLTICO VISOMOTOR", 20, 28);
+        
+        doc.setFontSize(10); doc.setFont("courier", "normal");
+        doc.text(`Paciente: ${document.getElementById('p-name').value} | Edad: ${document.getElementById('p-age').value}`, 20, 38);
+        doc.line(20, 48, 190, 48);
+
+        let y = 58;
+        figuras.forEach(f => {
+            const d = testState[f];
+            if(d.checked.length > 0 || d.obs) {
+                if(y > 250) { doc.addPage(); y = 20; }
+                doc.setFont("courier", "bold"); doc.text(`FIGURA ${f}:`, 20, y);
+                doc.setFont("courier", "normal");
+                doc.text(`Errores: ${d.checked.join(', ') || 'Ninguno'}`, 45, y);
+                y += 6;
+                if(d.obs) {
+                    const lines = doc.splitTextToSize(`Observaciones: ${d.obs}`, 160);
+                    doc.text(lines, 25, y);
+                    y += (lines.length * 5) + 5;
+                }
+            }
+        });
+
+        window.open(doc.output('bloburl'));
+    }
+
+    window.onload = init;
+</script>
+</body>
+</html>
